@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Slayer: The New Beginning | Open World</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', sans-serif; background: #111; }
+        #hud { position: absolute; top: 20px; left: 20px; color: white; pointer-events: none; }
+        #crosshair { position: absolute; top: 50%; left: 50%; width: 10px; height: 10px; background: rgba(255,255,255,0.5); border-radius: 50%; transform: translate(-50%, -50%); }
+        
+        /* CRAFTING & SKILLS MENU */
+        #menu { 
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 600px; height: 400px; background: rgba(0,0,0,0.9); border: 2px solid #ffd700;
+            display: none; color: white; padding: 20px; grid-template-columns: 1fr 1fr;
+        }
+        .btn { background: #333; color: gold; padding: 10px; margin: 5px; cursor: pointer; text-align: center; border: 1px solid gold; }
+        .btn:hover { background: gold; color: black; }
+        
+        #lives { color: #ff4d4d; font-size: 24px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="hud">
+        <div id="lives">❤ LIVES: 10</div>
+        <div id="stats">STR: 1 | SPD: 1 | YEN: 0</div>
+        <div id="durability">⚔ BLADE: 500/500</div>
+        <div style="margin-top:10px; font-size: 12px;">[WASD] Move | [SPACE] Jump | [E] Craft/Skills | [Left Click] Attack</div>
+    </div>
+
+    <div id="crosshair"></div>
+
+    <div id="menu">
+        <div>
+            <h3>⚒ CRAFTING</h3>
+            <div class="btn" onclick="craft('Whetstone')">Craft Whetstone (5 Iron)</div>
+            <div class="btn" onclick="craft('Nichirin')">Refine Blade (10 Iron)</div>
+        </div>
+        <div>
+            <h3>✨ SKILLS</h3>
+            <div class="btn" onclick="upgrade('Strength')">Upgrade Strength (100 Yen)</div>
+            <div class="btn" onclick="upgrade('Speed')">Upgrade Speed (100 Yen)</div>
+        </div>
+        <div style="grid-column: span 2; text-align: center; margin-top: 20px;">
+            <div class="btn" onclick="toggleMenu()">Close Menu</div>
+        </div>
+    </div>
+
+    <script type="importmap">
+        { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        // --- 1. GAME DATA ---
+        let playerStats = { lives: 10, yen: 0, strength: 1, speed: 0.15, durability: 500, iron: 20 };
+        let menuOpen = false;
+
+        // --- 2. SCENE SETUP ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87ceeb); // Sky Blue
+        scene.fog = new THREE.FogExp2(0x87ceeb, 0.02);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // --- 3. PHYSICS-BASED WORLD ---
+        // The Ground (Infinite feeling plane)
+        const groundGeo = new THREE.PlaneGeometry(1000, 1000, 100, 100);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x3a5a40, wireframe: false });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        scene.add(ground);
+
+        // Random Puzzles/Objects
+        for(let i=0; i<50; i++) {
+            const boxGeo = new THREE.BoxGeometry(2, 2, 2);
+            const boxMat = new THREE.MeshStandardMaterial({ color: 0xbc6c25 });
+            const box = new THREE.Mesh(boxGeo, boxMat);
+            box.position.set(Math.random()*200-100, 1, Math.random()*200-100);
+            scene.add(box);
+        }
+
+        // --- 4. LIGHTING ---
+        const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+        sun.position.set(50, 100, 50);
+        scene.add(sun);
+        scene.add(new THREE.AmbientLight(0x404040, 2));
+
+        // --- 5. MOVEMENT LOGIC ---
+        const keys = {};
+        window.addEventListener('keydown', (e) => { 
+            keys[e.code] = true; 
+            if(e.code === 'KeyE') toggleMenu();
+        });
+        window.addEventListener('keyup', (e) => keys[e.code] = false);
+
+        function toggleMenu() {
+            menuOpen = !menuOpen;
+            document.getElementById('menu').style.display = menuOpen ? 'grid' : 'none';
+            if(menuOpen) document.exitPointerLock();
+        }
+
+        // Pointer Lock for FPS feel
+        document.body.addEventListener('click', () => {
+            if(!menuOpen) document.body.requestPointerLock();
+        });
+
+        let yaw = 0, pitch = 0;
+        window.addEventListener('mousemove', (e) => {
+            if (document.pointerLockElement === document.body) {
+                yaw -= e.movementX * 0.002;
+                pitch -= e.movementY * 0.002;
+                pitch = Math.max(-Math.PI/2, Math.min(Math.PI/2, pitch));
+            }
+        });
+
+        // --- 6. GAME LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (!menuOpen) {
+                // Exploration Movement
+                if (keys['KeyW']) {
+                    camera.position.x -= Math.sin(yaw) * playerStats.speed;
+                    camera.position.z -= Math.cos(yaw) * playerStats.speed;
+                }
+                if (keys['KeyS']) {
+                    camera.position.x += Math.sin(yaw) * playerStats.speed;
+                    camera.position.z += Math.cos(yaw) * playerStats.speed;
+                }
+                if (keys['KeyA']) {
+                    camera.position.x -= Math.cos(yaw) * playerStats.speed;
+                    camera.position.z += Math.sin(yaw) * playerStats.speed;
+                }
+                if (keys['KeyD']) {
+                    camera.position.x += Math.cos(yaw) * playerStats.speed;
+                    camera.position.z -= Math.sin(yaw) * playerStats.speed;
+                }
+                
+                camera.rotation.order = 'YXZ';
+                camera.rotation.y = yaw;
+                camera.rotation.x = pitch;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Skill & Crafting Functions (Global for Button Access)
+        window.upgrade = (type) => {
+            if(playerStats.yen >= 100) {
+                playerStats.yen -= 100;
+                if(type === 'Strength') playerStats.strength++;
+                if(type === 'Speed') playerStats.speed += 0.05;
+                updateHUD();
+            }
+        };
+
+        window.craft = (item) => {
+            if(playerStats.iron >= 5) {
+                playerStats.iron -= 5;
+                if(item === 'Nichirin') playerStats.durability = 500;
+                updateHUD();
+            }
+        };
+
+        function updateHUD() {
+            document.getElementById('stats').innerText = `STR: ${playerStats.strength} | SPD: ${playerStats.speed.toFixed(2)} | YEN: ${playerStats.yen} | IRON: ${playerStats.iron}`;
+            document.getElementById('durability').innerText = `⚔ BLADE: ${playerStats.durability}/500`;
+        }
+
+        animate();
+    </script>
+</body>
+</html>
